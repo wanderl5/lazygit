@@ -194,6 +194,12 @@ type View struct {
 
 	// number of spaces per \t character, defaults to 4
 	TabWidth int
+
+	// Character-based selection for mouse drag with Shift
+	charSelectionStart *pos
+	charSelectionEnd   *pos
+	hasCharSelection   bool
+	isSelectingWithMouse bool
 }
 
 type pos struct {
@@ -401,6 +407,209 @@ func (v *View) CancelRangeSelect() {
 	v.rangeSelectStartY = -1
 }
 
+func (v *View) StartCharSelection(x, y int) {
+	v.charSelectionStart = &pos{x: x, y: y}
+	v.charSelectionEnd = &pos{x: x, y: y}
+	v.hasCharSelection = true
+	v.isSelectingWithMouse = true
+}
+
+func (v *View) UpdateCharSelection(x, y int) {
+	if v.charSelectionStart == nil {
+		return
+	}
+	if v.charSelectionEnd == nil {
+		v.charSelectionEnd = &pos{x: x, y: y}
+	} else {
+		v.charSelectionEnd.x = x
+		v.charSelectionEnd.y = y
+	}
+	v.hasCharSelection = true
+}
+
+func (v *View) EndCharSelection() {
+	v.isSelectingWithMouse = false
+}
+
+func (v *View) ClearCharSelection() {
+	v.charSelectionStart = nil
+	v.charSelectionEnd = nil
+	v.hasCharSelection = false
+	v.isSelectingWithMouse = false
+}
+
+func (v *View) HasCharSelection() bool {
+	return v.hasCharSelection && v.charSelectionStart != nil && v.charSelectionEnd != nil
+}
+
+func (v *View) IsSelectingWithMouse() bool {
+	return v.isSelectingWithMouse
+}
+
+func (v *View) getNormalizedSelectionRange() (startX, startY, endX, endY int) {
+	if v.charSelectionStart == nil || v.charSelectionEnd == nil {
+		return 0, 0, 0, 0
+	}
+
+	startX, startY = v.charSelectionStart.x, v.charSelectionStart.y
+	endX, endY = v.charSelectionEnd.x, v.charSelectionEnd.y
+
+	if startY > endY || (startY == endY && startX > endX) {
+		startX, endX = endX, startX
+		startY, endY = endY, startY
+	}
+
+	return startX, startY, endX, endY
+}
+
+func (v *View) IsInCharSelection(x, y int) bool {
+	if !v.HasCharSelection() {
+		return false
+	}
+
+	startX, startY, endX, endY := v.getNormalizedSelectionRange()
+
+	if y < startY || y > endY {
+		return false
+	}
+
+	if y == startY && y == endY {
+		return x >= startX && x <= endX
+	} else if y == startY {
+		return x >= startX
+	} else if y == endY {
+		return x <= endX
+	}
+
+	return true
+}
+
+func (v *View) GetCharSelectionText() string {
+	if !v.HasCharSelection() {
+		return ""
+	}
+
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.refreshViewLinesIfNeeded()
+
+	startX, startY, endX, endY := v.getNormalizedSelectionRange()
+
+	if startY < 0 || endY >= len(v.viewLines) {
+		return ""
+	}
+
+	var result strings.Builder
+
+	for y := startY; y <= endY; y++ {
+		if y >= len(v.viewLines) {
+			break
+		}
+
+		line := v.viewLines[y].line
+		if len(line) == 0 {
+			if y != startY || y != endY {
+				result.WriteString("\n")
+			}
+			continue
+		}
+
+		lineStartX := 0
+		if y == startY {
+			lineStartX = startX
+		}
+
+		lineEndX := v.getLineCharWidth(line)
+		if y == endY {
+			lineEndX = endX + 1
+		}
+
+		lineText := v.extractTextFromLine(line, lineStartX, lineEndX)
+		result.WriteString(lineText)
+
+		if y != endY {
+			result.WriteString("\n")
+		}
+	}
+
+	return result.String()
+}
+
+func (v *View) getLineCharWidth(line []cell) int {
+	width := 0
+	for _, c := range line {
+		width += c.width
+	}
+	return width
+}
+
+func (v *View) extractTextFromLine(line []cell, startX, endX int) string {
+	var result strings.Builder
+	currentX := 0
+
+	for _, c := range line {
+		if currentX >= endX {
+			break
+		}
+		if currentX >= startX {
+			result.WriteString(c.chr)
+		}
+		currentX += c.width
+	}
+
+	return result.String()
+}
+
+func (v *View) clampToVisibleContent(x, y int) (int, int) {
+	v.writeMutex.Lock()
+	defer v.writeMutex.Unlock()
+
+	v.refreshViewLinesIfNeeded()
+
+	visibleStartY := v.oy
+	visibleEndY := v.oy + v.InnerHeight() - 1
+	totalLines := len(v.viewLines)
+
+	if totalLines == 0 {
+		return 0, 0
+	}
+
+	if visibleEndY >= totalLines {
+		visibleEndY = totalLines - 1
+	}
+
+	clampedY := y
+	if clampedY < visibleStartY {
+		clampedY = visibleStartY
+	} else if clampedY > visibleEndY {
+		clampedY = visibleEndY
+	}
+
+	clampedX := x
+	if clampedY >= 0 && clampedY < len(v.viewLines) {
+		line := v.viewLines[clampedY].line
+		lineWidth := v.getLineCharWidth(line)
+
+		visibleStartX := v.ox
+		visibleEndX := v.ox + v.InnerWidth() - 1
+
+		if clampedX < visibleStartX {
+			clampedX = visibleStartX
+		} else if clampedX > visibleEndX {
+			clampedX = visibleEndX
+		}
+
+		if clampedX < 0 {
+			clampedX = 0
+		} else if clampedX > lineWidth {
+			clampedX = lineWidth
+		}
+	}
+
+	return clampedX, clampedY
+}
+
 func calculateNewOrigin(selectedLine int, oldOrigin int, lineCount int, viewHeight int) int {
 	if viewHeight >= lineCount {
 		return 0
@@ -563,7 +772,24 @@ func (v *View) setCharacter(x, y int, ch string, fgColor, bgColor Attribute) {
 		return
 	}
 
-	if v.Mask != "" {
+	// Convert view-relative coordinates to content-relative coordinates
+	contentX := x + v.ox
+	contentY := y + v.oy
+
+	// Character-based selection has highest priority
+	if v.HasCharSelection() && v.IsInCharSelection(contentX, contentY) {
+		// this ensures we use the bright variant of a colour upon highlight
+		fgColorComponent := fgColor & ^AttrAll
+		if fgColorComponent >= AttrIsValidColor && fgColorComponent < AttrIsValidColor+8 {
+			fgColor += 8
+		}
+		fgColor = fgColor | AttrBold
+		if v.HighlightInactive {
+			bgColor = (bgColor & AttrStyleBits) | v.InactiveViewSelBgColor
+		} else {
+			bgColor = (bgColor & AttrStyleBits) | v.SelBgColor
+		}
+	} else if v.Mask != "" {
 		fgColor = v.FgColor
 		bgColor = v.BgColor
 		ch = v.Mask
@@ -592,11 +818,14 @@ func (v *View) setCharacter(x, y int, ch string, fgColor, bgColor Attribute) {
 	}
 
 	if matched, selected := v.isPatternMatchedRune(x, y); matched {
-		fgColor = ColorBlack
-		if selected {
-			bgColor = ColorCyan
-		} else {
-			bgColor = ColorYellow
+		// Only apply search highlighting if not in character selection
+		if !v.HasCharSelection() || !v.IsInCharSelection(contentX, contentY) {
+			fgColor = ColorBlack
+			if selected {
+				bgColor = ColorCyan
+			} else {
+				bgColor = ColorYellow
+			}
 		}
 	}
 

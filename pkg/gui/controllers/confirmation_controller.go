@@ -61,6 +61,17 @@ func (self *ConfirmationController) context() *context.ConfirmationContext {
 }
 
 func (self *ConfirmationController) handleCopyToClipboard() error {
+	currentView := self.c.GocuiGui().CurrentView()
+	if currentView != nil && currentView.HasCharSelection() {
+		selectionText := currentView.GetCharSelectionText()
+		if err := self.c.OS().CopyToClipboard(selectionText); err != nil {
+			return err
+		}
+		currentView.ClearCharSelection()
+		self.c.Toast(self.c.Tr.MessageCopiedToClipboard)
+		return nil
+	}
+
 	confirmationView := self.c.Views().Confirmation
 	text := confirmationView.Buffer()
 	if err := self.c.OS().CopyToClipboard(text); err != nil {

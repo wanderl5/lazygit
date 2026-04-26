@@ -207,6 +207,10 @@ type Gui struct {
 	taskManager *TaskManager
 
 	lastHoverView *View
+
+	charSelectionSourceView *View
+	charSelectionStartX     int
+	charSelectionStartY     int
 }
 
 type NewGuiOpts struct {
@@ -1353,7 +1357,92 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 	case eventMouse:
 		mx, my := ev.MouseX, ev.MouseY
 		v, err := g.VisibleViewByPosition(mx, my)
-		if err != nil {
+		if err != nil && g.charSelectionSourceView == nil {
+			break
+		}
+
+		// Check if mouse events are enabled
+		if !g.Mouse {
+			break
+		}
+
+		// Check if this is a Shift+Mouse event
+		isShiftMouseEvent := (ev.Mod & ModShift) != 0
+		isDragging := (ev.Mod & ModMotion) != 0
+
+		// Handle mouse release for char selection
+		if ev.Key == MouseRelease {
+			if g.charSelectionSourceView != nil {
+				if g.charSelectionSourceView.IsSelectingWithMouse() {
+					g.charSelectionSourceView.EndCharSelection()
+				}
+				g.charSelectionSourceView = nil
+			}
+		}
+
+		// Handle character-based selection with Shift+Mouse
+		if isShiftMouseEvent && (ev.Key == MouseLeft || isDragging) {
+			var sourceView *View
+			var targetView *View
+			var clickX, clickY int
+
+			if !isDragging && ev.Key == MouseLeft {
+				// Shift+MouseLeft press (not dragging yet)
+				if v == nil {
+					break
+				}
+				// Record the source view and position, but don't start selection yet
+				// Selection only starts when dragging begins
+				newCx := mx - v.x0 - 1
+				newCy := my - v.y0 - 1
+				newX := newCx + v.ox
+				newY := newCy + v.oy
+				clampedX, clampedY := v.clampToVisibleContent(newX, newY)
+
+				g.charSelectionSourceView = v
+				g.charSelectionStartX = clampedX
+				g.charSelectionStartY = clampedY
+				sourceView = v
+				targetView = v
+				clickX = clampedX
+				clickY = clampedY
+			} else if isDragging && g.charSelectionSourceView != nil {
+				// Dragging with Shift - use the source view
+				sourceView = g.charSelectionSourceView
+				targetView = sourceView
+
+				// Calculate position relative to source view, even if mouse is outside
+				newCx := mx - sourceView.x0 - 1
+				newCy := my - sourceView.y0 - 1
+				newX := newCx + sourceView.ox
+				newY := newCy + sourceView.oy
+
+				// Clamp to source view's visible content bounds
+				clampedX, clampedY := sourceView.clampToVisibleContent(newX, newY)
+				clickX = clampedX
+				clickY = clampedY
+			} else {
+				// Not a valid Shift+Mouse event for selection
+				goto normalMouseHandling
+			}
+
+			// Only start/update selection if we're actually dragging
+			if isDragging && sourceView != nil {
+				if !sourceView.IsSelectingWithMouse() {
+					// Start selection from the initial click position
+					sourceView.StartCharSelection(g.charSelectionStartX, g.charSelectionStartY)
+				}
+				// Update selection to current clamped position
+				sourceView.UpdateCharSelection(clickX, clickY)
+			}
+
+			// Skip all other mouse handling when Shift is pressed (even for just Shift+Click)
+			return nil
+		}
+
+	normalMouseHandling:
+		// If v is nil at this point, we can't proceed with normal handling
+		if v == nil {
 			break
 		}
 
@@ -1363,6 +1452,7 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 		// newX and newY are relative to the view's content, independent of its scroll position
 		newX := newCx + v.ox
 		newY := newCy + v.oy
+
 		// if view is editable don't go further than the furthest character for that line
 		if v.Editable {
 			if newY < 0 {
@@ -1383,7 +1473,8 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 			}
 		}
 
-		if ev.Key == MouseLeft && (ev.Mod&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil {
+		// Only handle hyperlinks when Shift is not pressed
+		if ev.Key == MouseLeft && (ev.Mod&ModMotion) == 0 && !v.Editable && g.openHyperlink != nil && !isShiftMouseEvent {
 			if newY >= 0 && newY <= len(v.viewLines)-1 && newX >= 0 && newX <= len(v.viewLines[newY].line)-1 {
 				if link := v.viewLines[newY].line[newX].hyperlink; link != "" {
 					return g.openHyperlink(link, v.name)
@@ -1426,7 +1517,8 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 			}
 		}
 
-		if IsMouseKey(ev.Key) {
+		// Only execute mouse bindings when Shift is not pressed
+		if IsMouseKey(ev.Key) && !isShiftMouseEvent {
 			isDoubleClick := g.recordClickInfo(newX, newY, ev.Key, v)
 			opts := ViewMouseBindingOpts{X: newX, Y: newY, Key: ev.Key, IsDoubleClick: isDoubleClick}
 			matched, err := g.execMouseKeybindings(v, ev, opts)
@@ -1438,8 +1530,11 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 			}
 		}
 
-		if err := g.execKeybindings(v, ev); err != nil {
-			return err
+		// Only execute keybindings when Shift is not pressed
+		if !isShiftMouseEvent {
+			if err := g.execKeybindings(v, ev); err != nil {
+				return err
+			}
 		}
 
 	case eventMouseMove:
@@ -1550,6 +1645,13 @@ func (g *Gui) execKeybindings(v *View, ev *GocuiEvent) error {
 
 	if g.IsPasting && v != nil && !v.Editable {
 		return nil
+	}
+
+	// When Esc is pressed, end char selection but don't clear it
+	if eventMatchesKey(ev, g.SearchEscapeKey) {
+		if currentView := g.CurrentView(); currentView != nil {
+			currentView.EndCharSelection()
+		}
 	}
 
 	// if we're searching, and we've hit n/N/Esc, we ignore the default keybinding

@@ -182,6 +182,7 @@ func (self *ContextMgr) Activate(c types.Context, opts types.OnFocusOpts) {
 	oldView := self.gui.c.GocuiGui().CurrentView()
 	if oldView != nil && oldView.Name() != viewName {
 		oldView.HighlightInactive = true
+		oldView.EndCharSelection()
 	}
 	if _, err := self.gui.c.GocuiGui().SetCurrentView(viewName); err != nil {
 		panic(err)
