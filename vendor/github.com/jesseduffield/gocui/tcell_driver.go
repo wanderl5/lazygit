@@ -356,6 +356,10 @@ func (g *Gui) pollEvent() GocuiEvent {
 		if button != tcell.ButtonNone && lastMouseKey == tcell.ButtonNone {
 			lastMouseKey = button
 			lastMouseMod = tev.Modifiers()
+			// Set initial mouseMod based on modifiers at button press
+			if tev.Modifiers()&tcell.ModShift != 0 {
+				mouseMod = ModShift
+			}
 			switch button {
 			case tcell.ButtonPrimary:
 				mouseKey = MouseLeft
@@ -380,7 +384,11 @@ func (g *Gui) pollEvent() GocuiEvent {
 				case tcell.ButtonMiddle:
 				default:
 				}
-				mouseMod = Modifier(lastMouseMod)
+				// Only preserve Shift modifier from the initial button press
+				mouseMod = ModNone
+				if lastMouseMod&tcell.ModShift != 0 {
+					mouseMod = ModShift
+				}
 				lastMouseMod = tcell.ModNone
 				lastMouseKey = tcell.ButtonNone
 			}
@@ -401,7 +409,11 @@ func (g *Gui) pollEvent() GocuiEvent {
 					dragState = DRAGGING
 				}
 			case DRAGGING:
+				// Combine ModMotion with any shift modifier that was pressed when the mouse button went down
 				mouseMod = ModMotion
+				if lastMouseMod&tcell.ModShift != 0 {
+					mouseMod |= ModShift
+				}
 				mouseKey = MouseLeft
 			}
 		}

@@ -301,6 +301,26 @@ func (self *PatchExplorerController) HandleMouseDrag() error {
 }
 
 func (self *PatchExplorerController) CopySelectedToClipboard() error {
+	currentView := self.c.GocuiGui().CurrentView()
+	if currentView != nil && currentView.HasCharSelection() {
+		selectionText := currentView.GetCharSelectionText()
+		self.c.LogAction(self.c.Tr.Actions.CopySelectedTextToClipboard)
+		if err := self.c.OS().CopyToClipboard(selectionText); err != nil {
+			return err
+		}
+		currentView.ClearCharSelection()
+		if selectionText != "" {
+			truncatedText := selectionText
+			if len(truncatedText) > 50 {
+				truncatedText = truncatedText[:50] + "..."
+			}
+			self.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, self.c.Tr.CopiedToClipboard))
+		} else {
+			self.c.Toast(self.c.Tr.CopiedToClipboard)
+		}
+		return nil
+	}
+
 	selected := self.context.GetState().PlainRenderSelected()
 
 	self.c.LogAction(self.c.Tr.Actions.CopySelectedTextToClipboard)
