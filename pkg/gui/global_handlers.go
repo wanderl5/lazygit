@@ -135,6 +135,10 @@ func (gui *Gui) handleCopySelectedSideContextItemCommitHashToClipboard() error {
 }
 
 func (gui *Gui) handleCopySelectedSideContextItemToClipboardWithTruncation(maxWidth int) error {
+	if text, copied := gui.tryCopyCharSelectionToClipboard(); copied {
+		return text
+	}
+
 	// important to note that this assumes we've selected an item in a side context
 	currentSideContext := gui.c.Context().CurrentSide()
 	if currentSideContext == nil {
@@ -166,6 +170,34 @@ func (gui *Gui) handleCopySelectedSideContextItemToClipboardWithTruncation(maxWi
 	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedItemId, gui.c.Tr.CopiedToClipboard))
 
 	return nil
+}
+
+func (gui *Gui) tryCopyCharSelectionToClipboard() (error, bool) {
+	currentView := gui.g.CurrentView()
+	if currentView == nil {
+		return nil, false
+	}
+
+	if !currentView.HasCharSelection() {
+		return nil, false
+	}
+
+	selectionText := currentView.GetCharSelectionText()
+	if selectionText == "" {
+		return nil, false
+	}
+
+	gui.c.LogAction(gui.c.Tr.Actions.CopyToClipboard)
+	if err := gui.os.CopyToClipboard(selectionText); err != nil {
+		return err, true
+	}
+
+	currentView.ClearCharSelection()
+
+	truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(selectionText, "\n", " "), 50)
+	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard))
+
+	return nil, true
 }
 
 func (gui *Gui) getCopySelectedSideContextItemToClipboardDisabledReason() *types.DisabledReason {
