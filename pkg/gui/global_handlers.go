@@ -183,9 +183,6 @@ func (gui *Gui) tryCopyCharSelectionToClipboard() (error, bool) {
 	}
 
 	selectionText := currentView.GetCharSelectionText()
-	if selectionText == "" {
-		return nil, false
-	}
 
 	gui.c.LogAction(gui.c.Tr.Actions.CopyToClipboard)
 	if err := gui.os.CopyToClipboard(selectionText); err != nil {
@@ -194,8 +191,12 @@ func (gui *Gui) tryCopyCharSelectionToClipboard() (error, bool) {
 
 	currentView.ClearCharSelection()
 
-	truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(selectionText, "\n", " "), 50)
-	gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard))
+	if selectionText != "" {
+		truncatedText := utils.TruncateWithEllipsis(strings.ReplaceAll(selectionText, "\n", " "), 50)
+		gui.c.Toast(fmt.Sprintf("'%s' %s", truncatedText, gui.c.Tr.CopiedToClipboard))
+	} else {
+		gui.c.Toast(gui.c.Tr.CopiedToClipboard)
+	}
 
 	return nil, true
 }
