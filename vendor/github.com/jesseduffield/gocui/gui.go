@@ -1377,13 +1377,14 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 					g.charSelectionSourceView.EndCharSelection()
 				}
 				g.charSelectionSourceView = nil
+				// Don't proceed with normal mouse handling for char selection release
+				return nil
 			}
 		}
 
 		// Handle character-based selection with Shift+Mouse
 		if isShiftMouseEvent && (ev.Key == MouseLeft || isDragging) {
 			var sourceView *View
-			var targetView *View
 			var clickX, clickY int
 
 			if !isDragging && ev.Key == MouseLeft {
@@ -1403,13 +1404,11 @@ func (g *Gui) onKey(ev *GocuiEvent) error {
 				g.charSelectionStartX = clampedX
 				g.charSelectionStartY = clampedY
 				sourceView = v
-				targetView = v
 				clickX = clampedX
 				clickY = clampedY
 			} else if isDragging && g.charSelectionSourceView != nil {
 				// Dragging with Shift - use the source view
 				sourceView = g.charSelectionSourceView
-				targetView = sourceView
 
 				// Calculate position relative to source view, even if mouse is outside
 				newCx := mx - sourceView.x0 - 1
