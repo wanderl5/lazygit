@@ -170,16 +170,28 @@ func (self *SearchHelper) ConfirmSearch() {
 
 	self.c.Context().Pop()
 
-	results := self.modelSearchResults(context)
-	state.MatchCount = len(results)
-	state.CurrentMatchIdx = 0
+	results := self.modelSearchResultsWithPattern(context, searchString)
+	state.SetMatchPositions(results)
+	
+	if state.MatchCount > 0 {
+		if state.Options.Direction == types.SearchDirectionBackward {
+			state.CurrentMatchIdx = state.MatchCount - 1
+		} else {
+			state.CurrentMatchIdx = 0
+		}
+		self.jumpToMatch()
+	}
 
 	context.GetView().Search(searchString, results)
 }
 
 func (self *SearchHelper) modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
+	return self.modelSearchResultsWithPattern(context, context.GetSearchString())
+}
+
+func (self *SearchHelper) modelSearchResultsWithPattern(context types.ISearchableContext, pattern string) []gocui.SearchPosition {
 	state := self.searchState()
-	searchString := context.GetSearchString()
+	searchString := pattern
 
 	if state.Options.UseRegex {
 		return self.searchWithRegex(context, searchString)
@@ -247,8 +259,15 @@ func (self *SearchHelper) updateLiveSearch() {
 	if context, ok := state.Context.(types.ISearchableContext); ok {
 		searchString := self.promptContent()
 		if searchString != "" {
-			results := self.modelSearchResults(context)
-			state.MatchCount = len(results)
+			results := self.modelSearchResultsWithPattern(context, searchString)
+			state.SetMatchPositions(results)
+			if state.MatchCount > 0 && state.CurrentMatchIdx < 0 {
+				if state.Options.Direction == types.SearchDirectionBackward {
+					state.CurrentMatchIdx = state.MatchCount - 1
+				} else {
+					state.CurrentMatchIdx = 0
+				}
+			}
 			context.GetView().Search(searchString, results)
 		}
 	}
@@ -288,10 +307,11 @@ func (self *SearchHelper) jumpToMatch() error {
 	state := self.searchState()
 	if context, ok := state.Context.(types.ISearchableContext); ok {
 		view := context.GetView()
-		_, totalCount := view.GetSearchStatus()
-		if totalCount > 0 && state.CurrentMatchIdx >= 0 {
-			view.SetCursor(0, state.CurrentMatchIdx)
-			view.SetOriginY(state.CurrentMatchIdx)
+		if state.MatchCount > 0 && state.CurrentMatchIdx >= 0 {
+			if position, ok := state.GetCurrentMatchPosition(); ok {
+				view.SetCursor(position.XStart, position.Y)
+				view.SetOriginY(position.Y)
+			}
 		}
 	}
 	return nil
@@ -352,9 +372,15 @@ func (self *SearchHelper) OnPromptContentChanged(searchString string) {
 		self.c.PostRefreshUpdate(context)
 	case types.ISearchableContext:
 		if searchString != "" {
-			results := self.modelSearchResults(context)
-			state.MatchCount = len(results)
-			state.CurrentMatchIdx = 0
+			results := self.modelSearchResultsWithPattern(context, searchString)
+			state.SetMatchPositions(results)
+			if state.CurrentMatchIdx < 0 {
+				if state.Options.Direction == types.SearchDirectionBackward {
+					state.CurrentMatchIdx = state.MatchCount - 1
+				} else {
+					state.CurrentMatchIdx = 0
+				}
+			}
 			context.GetView().Search(searchString, results)
 		} else {
 			context.GetView().ClearSearch()

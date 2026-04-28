@@ -217,6 +217,12 @@ func (self *LocalCommitsController) GetKeybindings(opts types.KeybindingsOpts) [
 			Tag:         "navigation",
 		},
 		{
+			Key:         opts.GetKey(opts.Config.Universal.StartSearchBackward),
+			Handler:     self.openSearchBackward,
+			Description: self.c.Tr.StartSearchBackward,
+			Tag:         "navigation",
+		},
+		{
 			Key:               opts.GetKey(opts.Config.Commits.AmendToCommit),
 			Handler:           self.withItem(self.amendTo),
 			GetDisabledReason: self.require(self.singleItemSelected(self.canAmend)),
@@ -1220,6 +1226,16 @@ func (self *LocalCommitsController) openSearch() error {
 	}
 
 	return self.c.Helpers().Search.OpenSearchPrompt(self.context())
+}
+
+func (self *LocalCommitsController) openSearchBackward() error {
+	// we usually lazyload these commits but now that we're searching we need to load them now
+	if self.context().GetLimitCommits() {
+		self.context().SetLimitCommits(false)
+		self.c.Refresh(types.RefreshOptions{Mode: types.ASYNC, Scope: []types.RefreshableView{types.COMMITS}})
+	}
+
+	return self.c.Helpers().Search.OpenSearchPromptWithDirection(self.context(), types.SearchDirectionBackward)
 }
 
 func (self *LocalCommitsController) handleOpenLogMenu() error {

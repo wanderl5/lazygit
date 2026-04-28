@@ -51,6 +51,13 @@ func (self *MainViewController) GetKeybindings(opts types.KeybindingsOpts) []*ty
 			Description: self.c.Tr.StartSearch,
 			Tag:         "navigation",
 		},
+		{
+			// overriding this because we want to read all of the task's output before we start searching
+			Key:         opts.GetKey(opts.Config.Universal.StartSearchBackward),
+			Handler:     self.openSearchBackward,
+			Description: self.c.Tr.StartSearchBackward,
+			Tag:         "navigation",
+		},
 	}
 }
 
@@ -110,6 +117,18 @@ func (self *MainViewController) openSearch() error {
 		manager.ReadToEnd(func() {
 			self.c.OnUIThread(func() error {
 				return self.c.Helpers().Search.OpenSearchPrompt(self.context)
+			})
+		})
+	}
+
+	return nil
+}
+
+func (self *MainViewController) openSearchBackward() error {
+	if manager := self.c.GetViewBufferManagerForView(self.context.GetView()); manager != nil {
+		manager.ReadToEnd(func() {
+			self.c.OnUIThread(func() error {
+				return self.c.Helpers().Search.OpenSearchPromptWithDirection(self.context, types.SearchDirectionBackward)
 			})
 		})
 	}
