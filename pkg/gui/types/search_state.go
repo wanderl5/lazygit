@@ -1,5 +1,9 @@
 package types
 
+import (
+	"github.com/jesseduffield/gocui"
+)
+
 type SearchType int
 
 const (
@@ -22,11 +26,12 @@ type SearchOptions struct {
 }
 
 type SearchState struct {
-	Context         Context
-	PrevSearchIndex int
-	Options         *SearchOptions
-	CurrentMatchIdx int
-	MatchCount      int
+	Context          Context
+	PrevSearchIndex  int
+	Options          *SearchOptions
+	CurrentMatchIdx  int
+	MatchCount       int
+	MatchPositions   []gocui.SearchPosition
 }
 
 func NewSearchState() *SearchState {
@@ -39,6 +44,7 @@ func NewSearchState() *SearchState {
 		},
 		CurrentMatchIdx: -1,
 		MatchCount:      0,
+		MatchPositions:  make([]gocui.SearchPosition, 0),
 	}
 }
 
@@ -74,6 +80,20 @@ func (self *SearchState) SetCaseSensitive(caseSensitive bool) {
 func (self *SearchState) ResetMatchState() {
 	self.CurrentMatchIdx = -1
 	self.MatchCount = 0
+	self.MatchPositions = make([]gocui.SearchPosition, 0)
+}
+
+func (self *SearchState) SetMatchPositions(positions []gocui.SearchPosition) {
+	self.MatchPositions = positions
+	self.MatchCount = len(positions)
+	self.CurrentMatchIdx = -1
+}
+
+func (self *SearchState) GetCurrentMatchPosition() (gocui.SearchPosition, bool) {
+	if self.CurrentMatchIdx >= 0 && self.CurrentMatchIdx < len(self.MatchPositions) {
+		return self.MatchPositions[self.CurrentMatchIdx], true
+	}
+	return gocui.SearchPosition{}, false
 }
 
 func (self *SearchState) NextMatch() {
