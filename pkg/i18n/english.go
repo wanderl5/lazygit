@@ -612,6 +612,8 @@ type TranslationSet struct {
 	StartSearch                           string
 	StartSearchBackward                   string
 	StartFilter                           string
+	NextMatch                             string
+	PrevMatch                             string
 	SelectRemoteRepository                string
 	FetchingPullRequests                  string
 	Keybindings                           string
@@ -1742,6 +1744,8 @@ func EnglishTranslationSet() *TranslationSet {
 		StartSearch:                      "Search the current view by text",
 		StartSearchBackward:              "Search backward in the current view",
 		StartFilter:                      "Filter the current view by text",
+		NextMatch:                        "Next match",
+		PrevMatch:                        "Previous match",
 		SelectRemoteRepository:           "Select base repository for pull requests",
 		FetchingPullRequests:             "Fetching pull requests",
 		KeybindingsLegend:                "Legend: `<c-b>` means ctrl+b, `<a-b>` means alt+b, `B` means shift+b",

@@ -45,7 +45,27 @@ func (self *SearchController) GetKeybindings(opts types.KeybindingsOpts) []*type
 			Handler:     self.OpenSearchPromptBackward,
 			Description: self.c.Tr.StartSearchBackward,
 		},
+		{
+			Key:         opts.GetKey(opts.Config.Universal.NextMatch),
+			Handler:     self.FindNextMatch,
+			Description: self.c.Tr.NextMatch,
+			Tag:         "navigation",
+		},
+		{
+			Key:         opts.GetKey(opts.Config.Universal.PrevMatch),
+			Handler:     self.FindPrevMatch,
+			Description: self.c.Tr.PrevMatch,
+			Tag:         "navigation",
+		},
 	}
+}
+
+func (self *SearchController) FindNextMatch() error {
+	return self.c.Helpers().Search.FindNextMatch()
+}
+
+func (self *SearchController) FindPrevMatch() error {
+	return self.c.Helpers().Search.FindPrevMatch()
 }
 
 func (self *SearchController) OpenSearchPrompt() error {

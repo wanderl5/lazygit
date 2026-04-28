@@ -179,10 +179,13 @@ func (self *SearchHelper) ConfirmSearch() {
 		} else {
 			state.CurrentMatchIdx = 0
 		}
-		self.jumpToMatch()
 	}
 
 	context.GetView().Search(searchString, results)
+	
+	if state.MatchCount > 0 {
+		self.jumpToMatch()
+	}
 }
 
 func (self *SearchHelper) modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
