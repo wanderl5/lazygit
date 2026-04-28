@@ -40,9 +40,18 @@ func (self *SearchController) GetKeybindings(opts types.KeybindingsOpts) []*type
 			Handler:     self.OpenSearchPrompt,
 			Description: self.c.Tr.StartSearch,
 		},
+		{
+			Key:         opts.GetKey(opts.Config.Universal.StartSearchBackward),
+			Handler:     self.OpenSearchPromptBackward,
+			Description: self.c.Tr.StartSearchBackward,
+		},
 	}
 }
 
 func (self *SearchController) OpenSearchPrompt() error {
 	return self.c.Helpers().Search.OpenSearchPrompt(self.context)
+}
+
+func (self *SearchController) OpenSearchPromptBackward() error {
+	return self.c.Helpers().Search.OpenSearchPromptWithDirection(self.context, types.SearchDirectionBackward)
 }

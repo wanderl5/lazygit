@@ -610,6 +610,7 @@ type TranslationSet struct {
 	CyclePagersTooltip                    string
 	CyclePagersDisabledReason             string
 	StartSearch                           string
+	StartSearchBackward                   string
 	StartFilter                           string
 	SelectRemoteRepository                string
 	FetchingPullRequests                  string
@@ -852,6 +853,7 @@ type TranslationSet struct {
 	NoMatchesFor                             string
 	MatchesFor                               string
 	SearchKeybindings                        string
+	SearchHistory                            string
 	SearchPrefix                             string
 	FilterPrefix                             string
 	FilterPrefixMenu                         string
@@ -1738,6 +1740,7 @@ func EnglishTranslationSet() *TranslationSet {
 		CyclePagersTooltip:               "Choose the next pager in the list of configured pagers",
 		CyclePagersDisabledReason:        "No other pagers configured",
 		StartSearch:                      "Search the current view by text",
+		StartSearchBackward:              "Search backward in the current view",
 		StartFilter:                      "Filter the current view by text",
 		SelectRemoteRepository:           "Select base repository for pull requests",
 		FetchingPullRequests:             "Fetching pull requests",
@@ -1976,6 +1979,7 @@ func EnglishTranslationSet() *TranslationSet {
 		ExitTextFilterMode:                       "%s: Exit filter mode",
 		MatchesFor:                               "matches for '%s' (%d of %d) %s", // lowercase because it's after other text
 		SearchKeybindings:                        "%s: Next match, %s: Previous match, %s: Exit search mode",
+		SearchHistory:                            "Search History",
 		SearchPrefix:                             "Search: ",
 		FilterPrefix:                             "Filter: ",
 		FilterPrefixMenu:                         "Filter (prepend '@' to filter keybindings): ",
