@@ -43,6 +43,30 @@ func (self *SearchPromptController) GetKeybindings(opts types.KeybindingsOpts) [
 			Modifier: gocui.ModNone,
 			Handler:  self.nextHistory,
 		},
+		{
+			Key:         'n',
+			Modifier:    gocui.ModNone,
+			Handler:     self.findNext,
+			Description: "Next match",
+		},
+		{
+			Key:         'N',
+			Modifier:    gocui.ModNone,
+			Handler:     self.findPrev,
+			Description: "Previous match",
+		},
+		{
+			Key:         '\\',
+			Modifier:    gocui.ModNone,
+			Handler:     self.toggleRegex,
+			Description: "Toggle regex mode",
+		},
+		{
+			Key:         'q',
+			Modifier:    gocui.ModNone,
+			Handler:     self.showHistory,
+			Description: "Show search history",
+		},
 	}
 }
 
@@ -70,4 +94,21 @@ func (self *SearchPromptController) prevHistory() error {
 func (self *SearchPromptController) nextHistory() error {
 	self.c.Helpers().Search.ScrollHistory(-1)
 	return nil
+}
+
+func (self *SearchPromptController) findNext() error {
+	return self.c.Helpers().Search.FindNextMatch()
+}
+
+func (self *SearchPromptController) findPrev() error {
+	return self.c.Helpers().Search.FindPrevMatch()
+}
+
+func (self *SearchPromptController) toggleRegex() error {
+	self.c.Helpers().Search.ToggleRegexMode()
+	return nil
+}
+
+func (self *SearchPromptController) showHistory() error {
+	return self.c.Helpers().Search.ShowSearchHistoryMenu()
 }

@@ -454,6 +454,8 @@ type KeybindingUniversalConfig struct {
 	NextMatch                         string   `yaml:"nextMatch"`
 	PrevMatch                         string   `yaml:"prevMatch"`
 	StartSearch                       string   `yaml:"startSearch"`
+	StartSearchBackward               string   `yaml:"startSearchBackward"`
+	ToggleRegexSearch                 string   `yaml:"toggleRegexSearch"`
 	OptionMenu                        string   `yaml:"optionMenu"`
 	OptionMenuAlt1                    string   `yaml:"optionMenu-alt1"`
 	Select                            string   `yaml:"select"`
@@ -927,8 +929,10 @@ func GetDefaultConfig() *UserConfig {
 				NextMatch:                         "n",
 				PrevMatch:                         "N",
 				StartSearch:                       "/",
+				StartSearchBackward:               "?",
+				ToggleRegexSearch:                 "\\",
 				OptionMenu:                        "<disabled>",
-				OptionMenuAlt1:                    "?",
+				OptionMenuAlt1:                    "<disabled>",
 				Select:                            "<space>",
 				GoInto:                            "<enter>",
 				Confirm:                           "<enter>",

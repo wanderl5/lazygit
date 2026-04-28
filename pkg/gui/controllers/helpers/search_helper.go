@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/jesseduffield/gocui"
@@ -49,13 +50,24 @@ func (self *SearchHelper) OpenFilterPrompt(context types.IFilterableContext) err
 }
 
 func (self *SearchHelper) OpenSearchPrompt(context types.ISearchableContext) error {
+	return self.OpenSearchPromptWithDirection(context, types.SearchDirectionForward)
+}
+
+func (self *SearchHelper) OpenSearchPromptWithDirection(context types.ISearchableContext, direction types.SearchDirection) error {
 	state := self.searchState()
 
 	state.PrevSearchIndex = -1
-
 	state.Context = context
+	state.SetSearchDirection(direction)
+	state.SetUseRegex(false)
+	state.ResetMatchState()
 
-	self.searchPrefixView().SetContent(self.c.Tr.SearchPrefix)
+	prefix := "/"
+	if direction == types.SearchDirectionBackward {
+		prefix = "?"
+	}
+	self.searchPrefixView().SetContent(prefix)
+
 	promptView := self.promptView()
 	promptView.ClearTextArea()
 	promptView.RenderTextArea()
@@ -158,15 +170,26 @@ func (self *SearchHelper) ConfirmSearch() {
 
 	self.c.Context().Pop()
 
-	context.GetView().Search(searchString, modelSearchResults(context))
+	results := self.modelSearchResults(context)
+	state.MatchCount = len(results)
+	state.CurrentMatchIdx = 0
+
+	context.GetView().Search(searchString, results)
 }
 
-func modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
+func (self *SearchHelper) modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition {
+	state := self.searchState()
 	searchString := context.GetSearchString()
 
+	if state.Options.UseRegex {
+		return self.searchWithRegex(context, searchString)
+	}
+
 	var normalizedSearchStr string
-	// if we have any uppercase characters we'll do a case-sensitive search
-	caseSensitive := utils.ContainsUppercase(searchString)
+	caseSensitive := state.Options.CaseSensitive
+	if !caseSensitive {
+		caseSensitive = utils.ContainsUppercase(searchString)
+	}
 	if caseSensitive {
 		normalizedSearchStr = searchString
 	} else {
@@ -174,6 +197,104 @@ func modelSearchResults(context types.ISearchableContext) []gocui.SearchPosition
 	}
 
 	return context.ModelSearchResults(normalizedSearchStr, caseSensitive)
+}
+
+func (self *SearchHelper) searchWithRegex(context types.ISearchableContext, pattern string) []gocui.SearchPosition {
+	var results []gocui.SearchPosition
+
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		self.c.Log.Warnf("Invalid regex pattern: %s", err.Error())
+		return results
+	}
+
+	view := context.GetView()
+	content := view.ViewBuffer()
+	lines := strings.Split(content, "\n")
+
+	for lineIdx, line := range lines {
+		matches := re.FindAllStringIndex(line, -1)
+		for _, match := range matches {
+			results = append(results, gocui.SearchPosition{
+				XStart: match[0],
+				XEnd:   match[1],
+				Y:      lineIdx,
+			})
+		}
+	}
+
+	return results
+}
+
+func (self *SearchHelper) ToggleRegexMode() {
+	state := self.searchState()
+	state.SetUseRegex(!state.Options.UseRegex)
+
+	prefix := "/"
+	if state.Options.Direction == types.SearchDirectionBackward {
+		prefix = "?"
+	}
+	if state.Options.UseRegex {
+		prefix += "regex:"
+	}
+	self.searchPrefixView().SetContent(prefix)
+
+	self.updateLiveSearch()
+}
+
+func (self *SearchHelper) updateLiveSearch() {
+	state := self.searchState()
+	if context, ok := state.Context.(types.ISearchableContext); ok {
+		searchString := self.promptContent()
+		if searchString != "" {
+			results := self.modelSearchResults(context)
+			state.MatchCount = len(results)
+			context.GetView().Search(searchString, results)
+		}
+	}
+}
+
+func (self *SearchHelper) FindNextMatch() error {
+	state := self.searchState()
+	if state.MatchCount == 0 {
+		return nil
+	}
+
+	if state.Options.Direction == types.SearchDirectionForward {
+		state.NextMatch()
+	} else {
+		state.PrevMatch()
+	}
+
+	return self.jumpToMatch()
+}
+
+func (self *SearchHelper) FindPrevMatch() error {
+	state := self.searchState()
+	if state.MatchCount == 0 {
+		return nil
+	}
+
+	if state.Options.Direction == types.SearchDirectionForward {
+		state.PrevMatch()
+	} else {
+		state.NextMatch()
+	}
+
+	return self.jumpToMatch()
+}
+
+func (self *SearchHelper) jumpToMatch() error {
+	state := self.searchState()
+	if context, ok := state.Context.(types.ISearchableContext); ok {
+		view := context.GetView()
+		_, totalCount := view.GetSearchStatus()
+		if totalCount > 0 && state.CurrentMatchIdx >= 0 {
+			view.SetCursor(0, state.CurrentMatchIdx)
+			view.SetOriginY(state.CurrentMatchIdx)
+		}
+	}
+	return nil
 }
 
 func (self *SearchHelper) CancelPrompt() error {
@@ -230,10 +351,61 @@ func (self *SearchHelper) OnPromptContentChanged(searchString string) {
 		context.SetFilter(searchString, self.c.UserConfig().Gui.UseFuzzySearch())
 		self.c.PostRefreshUpdate(context)
 	case types.ISearchableContext:
-		// do nothing
+		if searchString != "" {
+			results := self.modelSearchResults(context)
+			state.MatchCount = len(results)
+			state.CurrentMatchIdx = 0
+			context.GetView().Search(searchString, results)
+		} else {
+			context.GetView().ClearSearch()
+			state.ResetMatchState()
+		}
 	default:
-		// do nothing (shouldn't land here)
 	}
+}
+
+func (self *SearchHelper) ShowSearchHistoryMenu() error {
+	state := self.searchState()
+	if context, ok := state.Context.(types.ISearchHistoryContext); ok {
+		history := context.GetSearchHistory()
+
+		var items []string
+		for i := 0; i < 100; i++ {
+			if item, err := history.PeekAt(i); err == nil && item != "" {
+				items = append(items, item)
+			} else {
+				break
+			}
+		}
+
+		if len(items) == 0 {
+			return nil
+		}
+
+		menuItems := make([]*types.MenuItem, 0, len(items))
+		for i, item := range items {
+			item := item
+			menuItems = append(menuItems, &types.MenuItem{
+				Label: item,
+				OnPress: func() error {
+					promptView := self.promptView()
+					promptView.ClearTextArea()
+					promptView.TextArea.TypeString(item)
+					promptView.RenderTextArea()
+					self.OnPromptContentChanged(item)
+					return nil
+				},
+				Key: rune('1' + i),
+			})
+		}
+
+		return self.c.Menu(types.CreateMenuOptions{
+			Title:   self.c.Tr.SearchHistory,
+			Items:   menuItems,
+			HideCancel: false,
+		})
+	}
+	return nil
 }
 
 func (self *SearchHelper) ReApplyFilter(context types.Context) {
@@ -254,7 +426,7 @@ func (self *SearchHelper) ReApplySearch(ctx types.Context) {
 	// to the view.
 	searchableContext, ok := ctx.(types.ISearchableContext)
 	if ok {
-		ctx.GetView().UpdateSearchResults(searchableContext.GetSearchString(), modelSearchResults(searchableContext))
+		ctx.GetView().UpdateSearchResults(searchableContext.GetSearchString(), self.modelSearchResults(searchableContext))
 
 		state := self.searchState()
 		if ctx == state.Context {
